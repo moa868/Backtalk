@@ -1,6 +1,7 @@
 import off.kys.backtalk.build.GenerateCaptionStringsAssetTask
 import off.kys.backtalk.build.GenerateChangelogAssetTask
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
@@ -9,19 +10,44 @@ plugins {
     alias(libs.plugins.google.devtools.ksp)
 }
 
+val localProps = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) {
+        file.inputStream().use { load(it) }
+    }
+}
+
 android {
     namespace = "off.kys.backtalk"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "off.kys.backtalk"
+        applicationId = "off.kys.backtalk.personal"
         minSdk = 23
         targetSdk = 37
-        versionCode = 41
-        versionName = "0.4.1"
+        versionCode = 45
+        versionName = "0.4.1-personal.5"
         buildConfigField("String", "VERSION_NAME", "\"$versionName\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    val releaseStorePath = localProps.getProperty("release.storeFile")
+        ?: System.getenv("BACKTALK_STORE_FILE")
+    val releaseStoreFile = releaseStorePath?.let { rootProject.file(it) }?.takeIf { it.exists() }
+
+    signingConfigs {
+        if (releaseStoreFile != null) {
+            create("release") {
+                storeFile = releaseStoreFile
+                storePassword = localProps.getProperty("release.storePassword")
+                    ?: System.getenv("BACKTALK_STORE_PASSWORD")
+                keyAlias = localProps.getProperty("release.keyAlias")
+                    ?: System.getenv("BACKTALK_KEY_ALIAS")
+                keyPassword = localProps.getProperty("release.keyPassword")
+                    ?: System.getenv("BACKTALK_KEY_PASSWORD")
+            }
+        }
     }
 
     flavorDimensions.add("distribution")
@@ -48,6 +74,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            signingConfigs.findByName("release")?.let { signingConfig = it }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
@@ -144,6 +171,7 @@ dependencies {
     implementation(libs.androidx.concurrent.futures)
     implementation(libs.androidx.camera.camera2)
     implementation(libs.androidx.camera.lifecycle)
+    implementation(libs.androidx.camera.video)
     implementation(libs.androidx.camera.view)
     implementation(libs.coil.compose)
     implementation(libs.coil.svg)

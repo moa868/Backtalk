@@ -62,6 +62,7 @@ class SettingsViewModel(
             lockOnScreenOff = preferences.lockOnScreenOff,
             lockTimeoutMillis = preferences.lockTimeoutMillis,
             secureScreenEnabled = preferences.secureScreenEnabled,
+            privacyScrambleEnabled = preferences.privacyScrambleEnabled,
             autoUpdateEnabled = preferences.autoUpdateEnabled,
             dateFormat = preferences.dateFormat,
             timeFormat = preferences.timeFormat,
@@ -109,6 +110,7 @@ class SettingsViewModel(
         is SettingsUiEvent.OnLockOnScreenOffToggle -> onLockOnScreenOffToggle(event.enabled)
         is SettingsUiEvent.OnLockTimeoutChange -> onLockTimeoutChange(event.timeoutMillis)
         is SettingsUiEvent.OnSecureScreenToggle -> onSecureScreenToggle(event.enabled)
+        is SettingsUiEvent.OnPrivacyScrambleToggle -> onPrivacyScrambleToggle(event.enabled)
         is SettingsUiEvent.OnAutoUpdateToggle -> onAutoUpdateToggle(event.enabled)
         is SettingsUiEvent.OnAutoExportToggle -> onAutoExportToggle(event.enabled)
         is SettingsUiEvent.OnAutoExportIntervalChange -> onAutoExportIntervalChange(event.interval)
@@ -207,6 +209,11 @@ class SettingsViewModel(
     private fun onSecureScreenToggle(enabled: Boolean) {
         preferences.secureScreenEnabled = enabled
         _state.update { it.copy(secureScreenEnabled = enabled) }
+    }
+
+    private fun onPrivacyScrambleToggle(enabled: Boolean) {
+        preferences.privacyScrambleEnabled = enabled
+        _state.update { it.copy(privacyScrambleEnabled = enabled) }
     }
 
     private fun onAutoUpdateToggle(enabled: Boolean) {
@@ -484,6 +491,7 @@ class SettingsViewModel(
                             lockEnabled = preferences.lockEnabled,
                             lockOnScreenOff = preferences.lockOnScreenOff,
                             secureScreenEnabled = preferences.secureScreenEnabled,
+            privacyScrambleEnabled = preferences.privacyScrambleEnabled,
                             autoUpdateEnabled = preferences.autoUpdateEnabled,
                             isBackupEncrypted = null,
                             selectedBackupUri = null,

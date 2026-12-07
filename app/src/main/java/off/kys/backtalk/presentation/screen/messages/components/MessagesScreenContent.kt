@@ -138,6 +138,22 @@ fun MessagesScreenContent(
         }
     }
 
+    LaunchedEffect(state.pendingScrollToMessageId, state.filteredMessages) {
+        val targetId = state.pendingScrollToMessageId ?: return@LaunchedEffect
+        val existsInAll = state.messages.any { it.id == targetId }
+        if (!existsInAll) {
+            actions.onEvent(MessagesUiEvent.ConsumedPendingScrollToMessage)
+            return@LaunchedEffect
+        }
+        val existsInFiltered = state.filteredMessages.any { it.id == targetId }
+        if (!existsInFiltered && state.selectedTag != null) {
+            actions.onEvent(MessagesUiEvent.SelectTag(null))
+        } else if (existsInFiltered) {
+            scrollToAndBlink(targetId)
+            actions.onEvent(MessagesUiEvent.ConsumedPendingScrollToMessage)
+        }
+    }
+
     DisposableEffect(Unit) {
         onDispose { actions.onStopAudio() }
     }
@@ -212,7 +228,8 @@ private fun MessagesTopBarSection(
         searchResultsCount = state.searchResults.size,
         currentSearchIndex = state.currentSearchResultIndex,
         isImageSelectionOnly = state.selectionMetrics.selectedMessagesCount == 0 && state.selectionMetrics.selectedImagesCount > 0,
-        canDelete = state.selectionMetrics.totalDeletableCount > 0
+        canDelete = state.selectionMetrics.totalDeletableCount > 0,
+        privacyScrambleEnabled = state.privacyScrambleEnabled
     )
 }
 

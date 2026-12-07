@@ -88,7 +88,8 @@ fun MessagesTopBar(
     searchResultsCount: Int,
     currentSearchIndex: Int,
     isImageSelectionOnly: Boolean = false,
-    canDelete: Boolean = true
+    canDelete: Boolean = true,
+    privacyScrambleEnabled: Boolean = false
 ) {
     val appBarColors = TopAppBarDefaults.topAppBarColors()
     val colorTransitionFraction = scrollBehavior.state.overlappedFraction
@@ -138,7 +139,8 @@ fun MessagesTopBar(
             else -> {
                 DefaultTopBar(
                     scrollBehavior = scrollBehavior,
-                    colors = transparentTopAppBarColors
+                    colors = transparentTopAppBarColors,
+                    privacyScrambleEnabled = privacyScrambleEnabled
                 )
             }
         }
@@ -385,7 +387,8 @@ private fun SelectionTopBar(
 @Composable
 private fun DefaultTopBar(
     scrollBehavior: TopAppBarScrollBehavior,
-    colors: TopAppBarColors
+    colors: TopAppBarColors,
+    privacyScrambleEnabled: Boolean = false
 ) {
     var showMenu by remember { mutableStateOf(false) }
     val actions = LocalMessagesActions.current
@@ -412,6 +415,35 @@ private fun DefaultTopBar(
             }
         },
         actions = {
+            HintTooltip(
+                stringResource(
+                    if (privacyScrambleEnabled) R.string.chat_privacy_scramble_off
+                    else R.string.chat_privacy_scramble_on
+                )
+            ) {
+                IconButton(
+                    onClick = {
+                        actions.onEvent(MessagesUiEvent.TogglePrivacyScramble(!privacyScrambleEnabled))
+                    }
+                ) {
+                    Icon(
+                        painter = painterResource(
+                            if (privacyScrambleEnabled) R.drawable.round_visibility_off_24
+                            else R.drawable.round_visibility_24
+                        ),
+                        contentDescription = stringResource(
+                            if (privacyScrambleEnabled) R.string.chat_privacy_scramble_off
+                            else R.string.chat_privacy_scramble_on
+                        ),
+                        tint = if (privacyScrambleEnabled) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+                }
+            }
+
             HintTooltip(stringResource(R.string.common_search)) {
                 IconButton(onClick = { actions.onEvent(MessagesUiEvent.ToggleSearch(true)) }) {
                     Icon(
@@ -445,6 +477,14 @@ private fun DefaultTopBar(
                                     TransformOrigin(pivotFractionX = 1f, pivotFractionY = 0f)
                             },
                     ) {
+                        MenuOption(
+                            label = stringResource(R.string.threads_title),
+                            painter = painterResource(R.drawable.round_thread_24px),
+                            onClick = {
+                                showMenu = false
+                                actions.onThreadsClick()
+                            }
+                        )
                         viewModes?.forEach { entry ->
                             MenuOption(
                                 label = documentString(entry.title, emptyMap()) ?: entry.id,

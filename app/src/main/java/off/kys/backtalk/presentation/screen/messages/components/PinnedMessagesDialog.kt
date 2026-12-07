@@ -27,7 +27,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import off.kys.backtalk.R
+import androidx.compose.runtime.remember
 import off.kys.backtalk.presentation.model.MessageUiModel
+import off.kys.backtalk.util.PrivacyScrambler
 
 /**
  * A refined, compact dialog displaying pinned messages using modern Material 3 spacing.
@@ -35,6 +37,7 @@ import off.kys.backtalk.presentation.model.MessageUiModel
 @Composable
 fun PinnedMessagesDialog(
     pinnedMessages: List<MessageUiModel>,
+    privacyScrambleEnabled: Boolean = false,
     onMessageClick: (MessageUiModel) -> Unit,
     onUnpinClick: (MessageUiModel) -> Unit,
     onDismiss: () -> Unit
@@ -79,6 +82,7 @@ fun PinnedMessagesDialog(
                     items(pinnedMessages) { message ->
                         PinnedItemRow(
                             message = message,
+                            privacyScrambleEnabled = privacyScrambleEnabled,
                             onClick = { onMessageClick(message) },
                             onUnpin = { onUnpinClick(message) }
                         )
@@ -106,6 +110,7 @@ fun PinnedMessagesDialog(
 @Composable
 private fun PinnedItemRow(
     message: MessageUiModel,
+    privacyScrambleEnabled: Boolean,
     onClick: () -> Unit,
     onUnpin: () -> Unit
 ) {
@@ -119,17 +124,33 @@ private fun PinnedItemRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = message.visibleText.ifEmpty { 
+            if (message.visibleText.isNotEmpty() && !privacyScrambleEnabled) {
+                SmartText(
+                    text = message.visibleText,
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    clickableLink = false
+                )
+            } else {
+                val displayText = if (message.visibleText.isNotEmpty()) {
+                    remember(message.id, message.visibleText) {
+                        PrivacyScrambler.scramble(message.visibleText, message.id.value)
+                    }
+                } else {
                     if (message.hasVoice) stringResource(R.string.chat_voice_message)
                     else if (message.hasImages) stringResource(R.string.chat_media_image)
                     else stringResource(R.string.chat_media_general)
-                },
-                style = MaterialTheme.typography.bodyLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+                }
+                Text(
+                    text = displayText,
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
         }
 
         IconButton(

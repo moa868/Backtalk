@@ -512,4 +512,42 @@
     <string name="update_dialog_action_now">Update now</string>
     <string name="update_dialog_message">Version %1$s is now available.\n\n%2$s</string>
     <string name="update_dialog_title">Update available</string>
+    <!-- Privacy Scramble -->
+    <string name="chat_privacy_scramble_off">Disable Watch-Your-Back Mode</string>
+    <string name="chat_privacy_scramble_on">Enable Watch-Your-Back Mode</string>
+    <string name="settings_privacy_scramble">Watch-Your-Back Mode</string>
+    <string name="settings_privacy_scramble_summary">Scramble message text into symbols, letters, and emojis. Tap a message to reveal; auto-scrambles after 10s of inactivity.</string>
+    <!-- Threads -->
+    <string name="chat_reply_deleted_message">Original message deleted</string>
+    <string name="thread_reply_count">%1$d replies</string>
+    <string name="threads_at_you">@you</string>
+    <string name="threads_detail_title">Thread</string>
+    <string name="threads_empty_desc">Send any message in chat to see it appear here as a post.</string>
+    <string name="threads_empty_title">No posts yet</string>
+    <string name="threads_locate_in_chat">Locate in chat</string>
+    <string name="threads_mode_replies_and_time">Replies + Nearby</string>
+    <string name="threads_mode_strict_replies">Replies only</string>
+    <string name="threads_no_comments_yet">No comments yet. Write the first comment below.</string>
+    <string name="threads_reply_hint">Add a comment…</string>
+    <string name="threads_replying_to_snippet">Replying to: %1$s</string>
+    <string name="threads_title">Threads</string>
+    <string name="threads_you">You</string>
+    <!-- Camera & Video -->
+    <string name="camera_mode_photo">Photo</string>
+    <string name="camera_mode_video">Video</string>
+    <string name="chat_media_video">Video</string>
+    <string name="video_preview_error">Unable to play this video</string>
+    <string name="video_preview_pause">Pause</string>
+    <string name="video_preview_play">Play</string>
+    <!-- Selected Photos Access -->
+    <string name="media_picker_grant_permission">Grant access</string>
+    <string name="media_picker_manage_selected">Manage</string>
+    <string name="media_picker_no_permission_desc">Gallery permission is off. You can still safely pick photos and videos without granting full gallery access.</string>
+    <string name="media_picker_partial_access_banner">Limited to selected photos &amp; videos</string>
+    <string name="media_picker_system_pick">Safe pick</string>
+    <string name="media_picker_system_pick_full">Pick safely (no permission)</string>
+    <string name="settings_media_access">Photos &amp; videos access</string>
+    <string name="settings_media_access_full">Full gallery access · Tap to switch to selected only in system settings</string>
+    <string name="settings_media_access_none">No gallery permission · Using system safe picker only</string>
+    <string name="settings_media_access_partial">Limited to selected photos &amp; videos</string>
 </resources>

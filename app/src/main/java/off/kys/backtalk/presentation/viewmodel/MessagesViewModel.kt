@@ -28,6 +28,7 @@ import off.kys.backtalk.common.registry.CaptionWordsRegistry
 import off.kys.backtalk.data.local.entity.MessageEntity
 import off.kys.backtalk.domain.model.MessageId
 import off.kys.backtalk.domain.use_case_bundle.MessagesUseCases
+import off.kys.backtalk.domain.util.ThreadGrouping
 import off.kys.backtalk.presentation.components.status_scaffold.ScaffoldStatus
 import off.kys.backtalk.presentation.components.status_scaffold.StatusAction
 import off.kys.backtalk.presentation.components.status_scaffold.StatusMessage
@@ -196,9 +197,33 @@ class MessagesViewModel(
                         hapticFeedbackEnabled = preferences.hapticFeedbackEnabled,
                         swipeHintShown = preferences.swipeHintShown,
                         externalLinkWarningEnabled = preferences.externalLinkWarningEnabled,
-                        disableContextMenuOnLongClick = preferences.disableContextMenuOnLongClick
+                        disableContextMenuOnLongClick = preferences.disableContextMenuOnLongClick,
+                        privacyScrambleEnabled = preferences.privacyScrambleEnabled,
+                        threadGroupingMode = preferences.threadGroupingMode
                     )
                 }
+            }
+
+            is MessagesUiEvent.TogglePrivacyScramble -> {
+                preferences.privacyScrambleEnabled = event.enabled
+                _uiState.update { it.copy(privacyScrambleEnabled = event.enabled) }
+            }
+
+            is MessagesUiEvent.SetThreadGroupingMode -> {
+                preferences.threadGroupingMode = event.mode
+                _uiState.update { it.copy(threadGroupingMode = event.mode) }
+            }
+
+            is MessagesUiEvent.RequestScrollToMessage -> {
+                _uiState.update { it.copy(pendingScrollToMessageId = event.id) }
+            }
+
+            MessagesUiEvent.ConsumedPendingScrollToMessage -> {
+                _uiState.update { it.copy(pendingScrollToMessageId = null) }
+            }
+
+            is MessagesUiEvent.SendReplyToMessage -> {
+                sendReplyToMessage(event.text, event.repliedToId)
             }
 
             is MessagesUiEvent.SetSharedText -> {
@@ -274,19 +299,27 @@ class MessagesViewModel(
                 var actualMediaType = type
                 val mediaPaths = uris.mapNotNull { uri ->
                     val sourceUri = uri.toUri()
-                    val currentType = if (type == "image/*") {
-                        application.contentResolver.getType(sourceUri) ?: type
-                    } else type
+                    val resolvedMime = application.contentResolver.getType(sourceUri)
+                        ?: MimeTypeMap.getFileExtensionFromUrl(sourceUri.toString())
+                            ?.takeIf { it.isNotBlank() }
+                            ?.lowercase()
+                            ?.let { MimeTypeMap.getSingleton().getMimeTypeFromExtension(it) }
+                    val currentType = resolvedMime ?: type
                     actualMediaType = currentType
-                    val extension =
-                        MimeTypeMap.getSingleton().getExtensionFromMimeType(currentType) ?: "jpg"
+                    val extension = MimeTypeMap.getSingleton()
+                        .getExtensionFromMimeType(currentType)
+                        ?: if (currentType.startsWith("video/")) "mp4" else "jpg"
                     val mediaDir = File(application.filesDir, "media").apply { mkdirs() }
                     val fileName = if (smartPointing) {
-                        application.contentResolver.openInputStream(sourceUri)?.use {
+                        val hash = application.contentResolver.openInputStream(sourceUri)?.use {
                             HashUtils.calculateSha256(it)
                         } ?: System.currentTimeMillis().toString()
+                        "$hash.$extension"
                     } else {
-                        "media_${System.currentTimeMillis()}_${sourceUri.lastPathSegment}.$extension"
+                        val safeSegment = (sourceUri.lastPathSegment ?: "item")
+                            .replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                            .take(40)
+                        "media_${System.currentTimeMillis()}_${safeSegment}.$extension"
                     }
                     val destFile = File(mediaDir, fileName)
                     if (smartPointing && destFile.exists()) return@mapNotNull destFile.absolutePath
@@ -434,7 +467,9 @@ class MessagesViewModel(
                 hapticFeedbackEnabled = preferences.hapticFeedbackEnabled,
                 swipeHintShown = preferences.swipeHintShown,
                 externalLinkWarningEnabled = preferences.externalLinkWarningEnabled,
-                disableContextMenuOnLongClick = preferences.disableContextMenuOnLongClick
+                disableContextMenuOnLongClick = preferences.disableContextMenuOnLongClick,
+                privacyScrambleEnabled = preferences.privacyScrambleEnabled,
+                threadGroupingMode = preferences.threadGroupingMode
             )
         }
         viewModelScope.launch {
@@ -450,6 +485,8 @@ class MessagesViewModel(
                     val pinned = uiModels.filter { it.isPinned }.reversed().toPersistentList()
                     val hashtags = extractHashtags(uiModels).toPersistentList()
                     val repliedMessagesMap = resolveRepliedMessages(uiModels).toPersistentMap()
+                    val replyCountsMap =
+                        ThreadGrouping.computeSubtreeReplyCounts(uiModels).toPersistentMap()
 
                     withContext(Dispatchers.Main) {
                         _uiState.update { state ->
@@ -458,6 +495,7 @@ class MessagesViewModel(
                                 pinnedMessages = pinned,
                                 hashtags = hashtags,
                                 repliedMessagesMap = repliedMessagesMap,
+                                replyCountsMap = replyCountsMap,
                                 isLoading = false,
                                 activePinnedMessageIndex = if (pinned.isEmpty()) 0 else state.activePinnedMessageIndex % pinned.size
                             )
@@ -620,6 +658,22 @@ class MessagesViewModel(
             _uiState.update { it.copy(shouldScrollToBottom = true, sharedText = null) }
         }
         updateReply(null)
+    }
+
+    private fun sendReplyToMessage(text: String, repliedToId: MessageId) {
+        val trimmedText = if (preferences.trimMessagesEnabled) text.trim() else text
+        if (trimmedText.isBlank()) return
+        viewModelScope.launch {
+            useCases.insertMessage(
+                MessageEntity(
+                    id = MessageId.generate(),
+                    text = trimmedText,
+                    timestamp = System.currentTimeMillis(),
+                    repliedToId = repliedToId
+                )
+            )
+            WorkScheduler.scheduleReminders(application, preferences, forceReplace = true)
+        }
     }
 
     private fun removeImageFromMessage(messageId: MessageId, imagePath: String) {

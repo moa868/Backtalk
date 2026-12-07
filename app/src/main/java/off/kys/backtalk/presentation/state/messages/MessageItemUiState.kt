@@ -9,6 +9,7 @@ import off.kys.backtalk.presentation.model.MessageUiModel
 data class MessageItemUiState(
     val message: MessageUiModel,
     val repliedMessage: MessageUiModel? = null,
+    val replyCount: Int = 0,
     val isSelected: Boolean = false,
     val selectedImagePaths: PersistentSet<String> = persistentSetOf(),
     val showTimestamp: Boolean = false,

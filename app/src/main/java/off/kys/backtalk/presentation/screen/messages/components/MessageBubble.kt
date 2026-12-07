@@ -1,6 +1,8 @@
 package off.kys.backtalk.presentation.screen.messages.components
 
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Image
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -43,17 +45,22 @@ import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -69,6 +76,7 @@ import coil.compose.AsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import off.kys.backtalk.R
 import off.kys.backtalk.common.lock.LocalDateFormatter
@@ -79,7 +87,11 @@ import off.kys.backtalk.presentation.screen.components.size_observer.applyWidth
 import off.kys.backtalk.presentation.screen.components.size_observer.observeSize
 import off.kys.backtalk.presentation.screen.messages.LocalAudioPlayer
 import off.kys.backtalk.presentation.screen.preview.ImagePreviewScreen
+import off.kys.backtalk.presentation.screen.preview.VideoPreviewScreen
+import off.kys.backtalk.util.PrivacyScrambler
+import off.kys.backtalk.util.VideoMediaHelper
 import off.kys.backtalk.util.getFirstLinkOrNull
+import off.kys.backtalk.util.rememberVideoThumbnail
 import java.io.File
 
 @Composable
@@ -100,7 +112,10 @@ fun MessageBubble(
     highlightQuery: String? = null,
     onTagClick: (String) -> Unit = {},
     hapticFeedbackEnabled: Boolean,
-    externalLinkWarningEnabled: Boolean = true
+    externalLinkWarningEnabled: Boolean = true,
+    privacyScrambleEnabled: Boolean = false,
+    replyCount: Int = 0,
+    onThreadBadgeClick: () -> Unit = {}
 ) {
     MessageBubbleContent(
         message = message,
@@ -119,7 +134,10 @@ fun MessageBubble(
         highlightQuery = highlightQuery,
         onTagClick = onTagClick,
         hapticFeedbackEnabled = hapticFeedbackEnabled,
-        externalLinkWarningEnabled = externalLinkWarningEnabled
+        externalLinkWarningEnabled = externalLinkWarningEnabled,
+        privacyScrambleEnabled = privacyScrambleEnabled,
+        replyCount = replyCount,
+        onThreadBadgeClick = onThreadBadgeClick
     )
 }
 
@@ -142,12 +160,26 @@ fun MessageBubbleContent(
     highlightQuery: String? = null,
     onTagClick: (String) -> Unit = {},
     hapticFeedbackEnabled: Boolean,
-    externalLinkWarningEnabled: Boolean = true
+    externalLinkWarningEnabled: Boolean = true,
+    privacyScrambleEnabled: Boolean = false,
+    replyCount: Int = 0,
+    onThreadBadgeClick: () -> Unit = {}
 ) {
     var showExtraInfo by remember { mutableStateOf(false) }
+    var isRevealed by remember(message.id, privacyScrambleEnabled) { mutableStateOf(false) }
+    var revealInteractionTick by remember(message.id, privacyScrambleEnabled) { mutableIntStateOf(0) }
+    val isScrambled = privacyScrambleEnabled && !isRevealed
     val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
     val scope = rememberCoroutineScope()
+
+    LaunchedEffect(privacyScrambleEnabled, isRevealed, revealInteractionTick) {
+        if (privacyScrambleEnabled && isRevealed) {
+            delay(10_000L)
+            isRevealed = false
+            showExtraInfo = false
+        }
+    }
 
     val isBlinking = blinkMessageId == message.id
     val scale = remember { Animatable(1f) }
@@ -183,11 +215,34 @@ fun MessageBubbleContent(
             isImageOnly = message.isImageOnly,
             modifier = Modifier
                 .wrapContentWidth()
+                .then(
+                    if (privacyScrambleEnabled && isRevealed) {
+                        Modifier.pointerInput(message.id) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    if (event.changes.any { it.pressed }) {
+                                        revealInteractionTick++
+                                    }
+                                }
+                            }
+                        }
+                    } else Modifier
+                )
                 .combinedClickable(
                     interactionSource = interactionSource,
                     indication = null,
                     onClick = {
-                        if (!selectMode) showExtraInfo = !showExtraInfo
+                        if (!selectMode) {
+                            if (privacyScrambleEnabled) {
+                                isRevealed = !isRevealed
+                                if (!isRevealed) {
+                                    showExtraInfo = false
+                                }
+                            } else {
+                                showExtraInfo = !showExtraInfo
+                            }
+                        }
                         onClick()
                     },
                     onDoubleClick = {
@@ -221,7 +276,11 @@ fun MessageBubbleContent(
             MessageInnerContent(
                 message = message,
                 repliedMessage = repliedMessage,
-                onReplyClick = onReplyPreviewClick,
+                onReplyClick = if (isScrambled && !selectMode) {
+                    { isRevealed = true }
+                } else {
+                    onReplyPreviewClick
+                },
                 showOriginal = showExtraInfo,
                 selectMode = selectMode,
                 highlightQuery = highlightQuery,
@@ -229,7 +288,11 @@ fun MessageBubbleContent(
                 selectedImagePaths = selectedImagePaths,
                 onToggleImageSelect = onToggleImageSelect,
                 hapticFeedbackEnabled = hapticFeedbackEnabled,
-                externalLinkWarningEnabled = externalLinkWarningEnabled
+                externalLinkWarningEnabled = externalLinkWarningEnabled,
+                isScrambled = isScrambled,
+                privacyScrambleEnabled = privacyScrambleEnabled,
+                replyCount = replyCount,
+                onThreadBadgeClick = onThreadBadgeClick
             )
         }
 
@@ -318,7 +381,11 @@ private fun MessageInnerContent(
     highlightQuery: String? = null,
     onTagClick: (String) -> Unit = {},
     hapticFeedbackEnabled: Boolean,
-    externalLinkWarningEnabled: Boolean = true
+    externalLinkWarningEnabled: Boolean = true,
+    isScrambled: Boolean = false,
+    privacyScrambleEnabled: Boolean = false,
+    replyCount: Int = 0,
+    onThreadBadgeClick: () -> Unit = {}
 ) {
     val audioPlayer = LocalAudioPlayer.current
     val innerContentId = "message_inner_content"
@@ -356,13 +423,27 @@ private fun MessageInnerContent(
             }
 
             if (repliedMessage != null) {
+                val replyText = when {
+                    repliedMessage.voicePath != null -> stringResource(R.string.chat_voice_message)
+                    repliedMessage.hasImages -> stringResource(R.string.chat_reply_image_preview)
+                    isScrambled -> remember(repliedMessage.id, repliedMessage.visibleText) {
+                        PrivacyScrambler.scramble(repliedMessage.visibleText, repliedMessage.id.value)
+                    }
+                    else -> repliedMessage.visibleText
+                }
                 ReplyPreview(
                     modifier = Modifier.applyWidth(innerContentId, minWidth = 150.dp),
-                    text = if (repliedMessage.voicePath != null) stringResource(R.string.chat_voice_message)
-                    else if (repliedMessage.hasImages) stringResource(R.string.chat_reply_image_preview)
-                    else repliedMessage.visibleText,
+                    text = replyText,
                     voicePath = repliedMessage.voicePath,
                     onPreviewClick = onReplyClick
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+            } else if (message.repliedToId != null) {
+                ReplyPreview(
+                    modifier = Modifier.applyWidth(innerContentId, minWidth = 150.dp),
+                    text = stringResource(R.string.chat_reply_deleted_message),
+                    isDeleted = true,
+                    onPreviewClick = {}
                 )
                 Spacer(modifier = Modifier.height(4.dp))
             }
@@ -379,11 +460,15 @@ private fun MessageInnerContent(
                     images = images,
                     selectedImages = selectedImagePaths,
                     isGif = message.mediaType == "image/gif",
-                    onImageClick = { imagePath ->
+                    selectMode = selectMode,
+                    privacyScrambleEnabled = privacyScrambleEnabled,
+                    onImageClick = { mediaPath ->
                         if (selectMode) {
-                            onToggleImageSelect(imagePath)
+                            onToggleImageSelect(mediaPath)
+                        } else if (VideoMediaHelper.isVideoPath(mediaPath)) {
+                            navigator?.push(VideoPreviewScreen(mediaPath))
                         } else {
-                            navigator?.push(ImagePreviewScreen(imagePath))
+                            navigator?.push(ImagePreviewScreen(mediaPath))
                         }
                     },
                     onImageLongClick = { imagePath -> onToggleImageSelect(imagePath) },
@@ -430,49 +515,61 @@ private fun MessageInnerContent(
                 if (message.hasVoice) {
                     Spacer(modifier = Modifier.height(4.dp))
                 }
-                val textContent = @Composable {
-                    Column {
-                        if (message.editedText != null && showOriginal) {
+                if (isScrambled) {
+                    val scrambledText = remember(message.id, message.visibleText) {
+                        PrivacyScrambler.scramble(message.visibleText, message.id.value)
+                    }
+                    Text(
+                        text = scrambledText,
+                        color = contentColor,
+                        style = MaterialTheme.typography.bodyLarge
+                    )
+                } else {
+                    val textContent = @Composable {
+                        Column {
+                            if (message.editedText != null && showOriginal) {
+                                SmartText(
+                                    text = message.text,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = contentColor.copy(alpha = 0.6f),
+                                    textDecoration = TextDecoration.LineThrough,
+                                    highlightQuery = highlightQuery,
+                                    onMentionClicked = onTagClick,
+                                    externalLinkWarningEnabled = externalLinkWarningEnabled,
+                                    clickableLink = !selectMode
+                                )
+                            }
+
                             SmartText(
-                                text = message.text,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = contentColor.copy(alpha = 0.6f),
-                                textDecoration = TextDecoration.LineThrough,
+                                text = message.visibleText,
+                                color = contentColor,
+                                style = MaterialTheme.typography.bodyLarge,
                                 highlightQuery = highlightQuery,
                                 onMentionClicked = onTagClick,
                                 externalLinkWarningEnabled = externalLinkWarningEnabled,
                                 clickableLink = !selectMode
                             )
                         }
-
-                        SmartText(
-                            text = message.visibleText,
-                            color = contentColor,
-                            style = MaterialTheme.typography.bodyLarge,
-                            highlightQuery = highlightQuery,
-                            onMentionClicked = onTagClick,
-                            externalLinkWarningEnabled = externalLinkWarningEnabled,
-                            clickableLink = !selectMode
-                        )
                     }
-                }
 
-                if (selectMode) {
-                    SelectionContainer {
+                    if (selectMode) {
+                        SelectionContainer {
+                            textContent()
+                        }
+                    } else {
                         textContent()
                     }
-                } else {
-                    textContent()
-                }
 
-                val firstUrl =
-                    remember(message.visibleText) { message.visibleText.getFirstLinkOrNull() }
-                if (firstUrl != null) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    LinkPreviewCard(
-                        url = firstUrl,
-                        modifier = Modifier.applyWidth(innerContentId, minWidth = 220.dp)
-                    )
+                    val firstUrl =
+                        remember(message.visibleText) { message.visibleText.getFirstLinkOrNull() }
+                    if (firstUrl != null) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        LinkPreviewCard(
+                            url = firstUrl,
+                            inBubble = true,
+                            modifier = Modifier.applyWidth(innerContentId, minWidth = 220.dp)
+                        )
+                    }
                 }
             }
 
@@ -485,6 +582,15 @@ private fun MessageInnerContent(
                     modifier = Modifier.padding(top = 2.dp)
                 )
             }
+
+            if (replyCount > 0 && !selectMode) {
+                Spacer(modifier = Modifier.height(6.dp))
+                ThreadReplyBadge(
+                    replyCount = replyCount,
+                    contentColor = contentColor,
+                    onClick = onThreadBadgeClick
+                )
+            }
         }
     }
 }
@@ -495,6 +601,8 @@ fun StaggeredImageGrid(
     images: List<String>,
     selectedImages: Set<String> = emptySet(),
     isGif: Boolean = false,
+    selectMode: Boolean = false,
+    privacyScrambleEnabled: Boolean = false,
     onImageClick: (String) -> Unit,
     onImageLongClick: (String) -> Unit = {},
     hapticFeedbackEnabled: Boolean
@@ -517,6 +625,8 @@ fun StaggeredImageGrid(
                     path = images[0],
                     isSelected = images[0] in selectedImages,
                     isGif = isGif,
+                    selectMode = selectMode,
+                    privacyScrambleEnabled = privacyScrambleEnabled,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 160.dp, max = 320.dp),
@@ -537,6 +647,8 @@ fun StaggeredImageGrid(
                             path = path,
                             isSelected = path in selectedImages,
                             isGif = isGif,
+                            selectMode = selectMode,
+                            privacyScrambleEnabled = privacyScrambleEnabled,
                             modifier = Modifier
                                 .weight(1f)
                                 .aspectRatio(0.8f),
@@ -559,6 +671,8 @@ fun StaggeredImageGrid(
                         path = images[0],
                         isSelected = images[0] in selectedImages,
                         isGif = isGif,
+                        selectMode = selectMode,
+                        privacyScrambleEnabled = privacyScrambleEnabled,
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxSize(),
@@ -574,6 +688,8 @@ fun StaggeredImageGrid(
                             path = images[1],
                             isSelected = images[1] in selectedImages,
                             isGif = isGif,
+                            selectMode = selectMode,
+                            privacyScrambleEnabled = privacyScrambleEnabled,
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth(),
@@ -585,6 +701,8 @@ fun StaggeredImageGrid(
                             path = images[2],
                             isSelected = images[2] in selectedImages,
                             isGif = isGif,
+                            selectMode = selectMode,
+                            privacyScrambleEnabled = privacyScrambleEnabled,
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth(),
@@ -606,6 +724,8 @@ fun StaggeredImageGrid(
                             path = images[0],
                             isSelected = images[0] in selectedImages,
                             isGif = isGif,
+                            selectMode = selectMode,
+                            privacyScrambleEnabled = privacyScrambleEnabled,
                             modifier = Modifier
                                 .weight(1f)
                                 .aspectRatio(1f),
@@ -617,6 +737,8 @@ fun StaggeredImageGrid(
                             path = images[1],
                             isSelected = images[1] in selectedImages,
                             isGif = isGif,
+                            selectMode = selectMode,
+                            privacyScrambleEnabled = privacyScrambleEnabled,
                             modifier = Modifier
                                 .weight(1f)
                                 .aspectRatio(1f),
@@ -630,6 +752,8 @@ fun StaggeredImageGrid(
                             path = images[2],
                             isSelected = images[2] in selectedImages,
                             isGif = isGif,
+                            selectMode = selectMode,
+                            privacyScrambleEnabled = privacyScrambleEnabled,
                             modifier = Modifier
                                 .weight(1f)
                                 .aspectRatio(1f),
@@ -642,6 +766,8 @@ fun StaggeredImageGrid(
                                 path = images[3],
                                 isSelected = images[3] in selectedImages,
                                 isGif = isGif,
+                                selectMode = selectMode,
+                                privacyScrambleEnabled = privacyScrambleEnabled,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .aspectRatio(1f),
@@ -664,6 +790,8 @@ private fun GridImage(
     path: String,
     isSelected: Boolean = false,
     isGif: Boolean = false,
+    selectMode: Boolean = false,
+    privacyScrambleEnabled: Boolean = false,
     onClick: (String) -> Unit,
     onLongClick: (String) -> Unit = {},
     contentScale: ContentScale = ContentScale.Crop,
@@ -671,6 +799,18 @@ private fun GridImage(
 ) {
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
+    val isVideo = remember(path) { VideoMediaHelper.isVideoPath(path) }
+
+    var isMediaRevealed by remember(path, privacyScrambleEnabled) { mutableStateOf(false) }
+    var mediaInteractionTick by remember(path, privacyScrambleEnabled) { mutableIntStateOf(0) }
+    val isMediaBlurred = privacyScrambleEnabled && !isMediaRevealed
+
+    LaunchedEffect(privacyScrambleEnabled, isMediaRevealed, mediaInteractionTick) {
+        if (privacyScrambleEnabled && isMediaRevealed) {
+            delay(10_000L)
+            isMediaRevealed = false
+        }
+    }
 
     val imageScale by animateFloatAsState(
         targetValue = if (isSelected) 1.1f else 1.0f,
@@ -678,12 +818,38 @@ private fun GridImage(
         label = "ImageScaleAnimation"
     )
 
+    val blurModifier = if (isMediaBlurred && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        Modifier.blur(24.dp)
+    } else {
+        Modifier
+    }
+
     Box(
         modifier = modifier
             .clip(MaterialTheme.shapes.small)
             .background(MaterialTheme.colorScheme.surfaceVariant)
+            .then(
+                if (privacyScrambleEnabled && isMediaRevealed) {
+                    Modifier.pointerInput(path) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                if (event.changes.any { it.pressed }) {
+                                    mediaInteractionTick++
+                                }
+                            }
+                        }
+                    }
+                } else Modifier
+            )
             .combinedClickable(
-                onClick = { onClick(path) },
+                onClick = {
+                    if (!selectMode && isMediaBlurred) {
+                        isMediaRevealed = true
+                    } else {
+                        onClick(path)
+                    }
+                },
                 onLongClick = {
                     if (hapticFeedbackEnabled) {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -692,20 +858,128 @@ private fun GridImage(
                 }
             )
     ) {
-        AsyncImage(
-            modifier = Modifier
-                .fillMaxSize()
-                .scale(imageScale),
-            model = ImageRequest.Builder(context)
-                .data(path)
-                .memoryCachePolicy(CachePolicy.ENABLED)
-                .diskCachePolicy(CachePolicy.ENABLED)
-                .crossfade(150)
-                .build(),
-            contentDescription = null,
-            error = painterResource(id = R.drawable.round_broken_image_24),
-            contentScale = contentScale,
-        )
+        if (isVideo) {
+            val videoInfo = rememberVideoThumbnail(path)
+            val thumbBitmap = videoInfo?.bitmap
+            if (thumbBitmap != null) {
+                Image(
+                    bitmap = thumbBitmap.asImageBitmap(),
+                    contentDescription = null,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .scale(imageScale)
+                        .then(blurModifier),
+                    contentScale = contentScale
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.round_videocam_24),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(32.dp)
+                    )
+                }
+            }
+
+            if (!isMediaBlurred) {
+                Surface(
+                    color = Color.Black.copy(alpha = 0.55f),
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(44.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            painter = painterResource(R.drawable.round_play_arrow_24),
+                            contentDescription = stringResource(R.string.video_preview_play),
+                            tint = Color.White,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+                }
+
+                val duration = videoInfo?.durationMillis ?: 0L
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(6.dp),
+                    color = Color.Black.copy(alpha = 0.65f),
+                    shape = RoundedCornerShape(4.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.round_videocam_24),
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Text(
+                            text = if (duration > 0L) VideoMediaHelper.formatDuration(duration)
+                            else stringResource(R.string.chat_media_video),
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        } else {
+            AsyncImage(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .scale(imageScale)
+                    .then(blurModifier),
+                model = ImageRequest.Builder(context)
+                    .data(path)
+                    .memoryCachePolicy(CachePolicy.ENABLED)
+                    .diskCachePolicy(CachePolicy.ENABLED)
+                    .crossfade(150)
+                    .build(),
+                contentDescription = null,
+                error = painterResource(id = R.drawable.round_broken_image_24),
+                contentScale = contentScale,
+            )
+        }
+
+        if (isMediaBlurred) {
+            val scrimColor = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                Color.Black.copy(alpha = 0.30f)
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.94f)
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(scrimColor),
+                contentAlignment = Alignment.Center
+            ) {
+                Surface(
+                    color = Color.Black.copy(alpha = 0.45f),
+                    shape = CircleShape,
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            painter = painterResource(R.drawable.round_visibility_off_24),
+                            contentDescription = stringResource(R.string.settings_privacy_scramble),
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+            }
+        }
 
         if (isSelected) {
             Surface(
@@ -714,7 +988,7 @@ private fun GridImage(
             ) {}
         }
 
-        if (isGif) {
+        if (isGif && !isVideo && !isMediaBlurred) {
             Surface(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
@@ -787,6 +1061,38 @@ private fun ReminderTag(contentColor: Color) {
                 text = stringResource(R.string.chat_reminder_tag),
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
+                color = contentColor
+            )
+        }
+    }
+}
+
+@Composable
+private fun ThreadReplyBadge(
+    replyCount: Int,
+    contentColor: Color,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        color = contentColor.copy(alpha = 0.16f),
+        shape = RoundedCornerShape(10.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.round_thread_24px),
+                contentDescription = null,
+                modifier = Modifier.size(13.dp),
+                tint = contentColor
+            )
+            Text(
+                text = stringResource(R.string.thread_reply_count, replyCount),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
                 color = contentColor
             )
         }

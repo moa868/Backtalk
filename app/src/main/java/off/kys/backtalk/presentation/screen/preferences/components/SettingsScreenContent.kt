@@ -1,9 +1,11 @@
 package off.kys.backtalk.presentation.screen.preferences.components
 
 import android.Manifest
+import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.DocumentsContract
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -41,6 +43,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import off.kys.backtalk.BuildConfig
 import off.kys.backtalk.R
+import off.kys.backtalk.common.MediaAccessLevel
+import off.kys.backtalk.common.getMediaAccessLevel
 import off.kys.backtalk.common.lock.AppLockManager
 import off.kys.backtalk.common.lock.BiometricResult
 import off.kys.backtalk.common.lock.LocalAppLockManager
@@ -76,10 +80,12 @@ fun SettingsScreenContent(
     val statusController = LocalStatusController.current
 
     var activeDialog by remember { mutableStateOf<SettingsDialog?>(null) }
+    var mediaAccessLevel by remember { mutableStateOf(context.getMediaAccessLevel()) }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
+                mediaAccessLevel = context.getMediaAccessLevel()
                 onEvent(SettingsUiEvent.OnRefreshBatteryStatus)
             }
         }
@@ -475,6 +481,40 @@ fun SettingsScreenContent(
                     icon = painterResource(R.drawable.round_screen_lock_portrait_24),
                     checked = state.secureScreenEnabled,
                     onCheckedChange = { onEvent(SettingsUiEvent.OnSecureScreenToggle(it)) }
+                )
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    thickness = 0.5.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant
+                )
+                SettingsToggle(
+                    label = stringResource(R.string.settings_privacy_scramble),
+                    supportingText = stringResource(R.string.settings_privacy_scramble_summary),
+                    icon = painterResource(R.drawable.round_visibility_off_24),
+                    checked = state.privacyScrambleEnabled,
+                    onCheckedChange = { onEvent(SettingsUiEvent.OnPrivacyScrambleToggle(it)) }
+                )
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    thickness = 0.5.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant
+                )
+                SettingsItem(
+                    label = stringResource(R.string.settings_media_access),
+                    supportingText = stringResource(
+                        when (mediaAccessLevel) {
+                            MediaAccessLevel.FULL -> R.string.settings_media_access_full
+                            MediaAccessLevel.PARTIAL -> R.string.settings_media_access_partial
+                            MediaAccessLevel.NONE -> R.string.settings_media_access_none
+                        }
+                    ),
+                    icon = painterResource(R.drawable.round_image_24),
+                    onClick = {
+                        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                            data = Uri.fromParts("package", context.packageName, null)
+                        }
+                        context.startActivity(intent)
+                    }
                 )
                 HorizontalDivider(
                     modifier = Modifier.padding(horizontal = 16.dp),

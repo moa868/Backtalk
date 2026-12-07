@@ -6,6 +6,7 @@ import kotlinx.collections.immutable.PersistentSet
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.persistentSetOf
+import off.kys.backtalk.common.ThreadGroupingMode
 import off.kys.backtalk.data.local.entity.MessageEntity
 import off.kys.backtalk.domain.model.MessageId
 import off.kys.backtalk.presentation.components.status_scaffold.ScaffoldStatus
@@ -58,8 +59,12 @@ data class MessagesUiState(
     val selectionMetrics: SelectionMetrics = SelectionMetrics(),
     val hashtags: PersistentList<String> = persistentListOf(),
     val repliedMessagesMap: PersistentMap<MessageId, MessageUiModel> = persistentMapOf(),
+    val replyCountsMap: PersistentMap<MessageId, Int> = persistentMapOf(),
     val hapticFeedbackEnabled: Boolean = true,
     val swipeHintShown: Boolean = true,
     val externalLinkWarningEnabled: Boolean = true,
-    val disableContextMenuOnLongClick: Boolean = false
+    val disableContextMenuOnLongClick: Boolean = false,
+    val privacyScrambleEnabled: Boolean = false,
+    val threadGroupingMode: ThreadGroupingMode = ThreadGroupingMode.STRICT_REPLIES,
+    val pendingScrollToMessageId: MessageId? = null
 )

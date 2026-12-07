@@ -60,7 +60,8 @@ fun MessagesList(
                 hapticFeedbackEnabled = state.hapticFeedbackEnabled,
                 externalLinkWarningEnabled = state.externalLinkWarningEnabled,
                 isContextMenuVisible = state.contextMenuEntityId == state.items[index].message.id,
-                disableContextMenuOnLongClick = state.disableContextMenuOnLongClick
+                disableContextMenuOnLongClick = state.disableContextMenuOnLongClick,
+                privacyScrambleEnabled = state.privacyScrambleEnabled
             )
         }
     }
@@ -75,7 +76,8 @@ private fun LazyItemScope.MessageItemContainer(
     hapticFeedbackEnabled: Boolean,
     externalLinkWarningEnabled: Boolean,
     isContextMenuVisible: Boolean,
-    disableContextMenuOnLongClick: Boolean
+    disableContextMenuOnLongClick: Boolean,
+    privacyScrambleEnabled: Boolean
 ) {
     val message = itemState.message
 
@@ -121,7 +123,10 @@ private fun LazyItemScope.MessageItemContainer(
                     selectedImagePaths = itemState.selectedImagePaths,
                     onToggleImageSelect = { path -> actions.onToggleImageSelect(message.id, path) },
                     hapticFeedbackEnabled = hapticFeedbackEnabled,
-                    externalLinkWarningEnabled = externalLinkWarningEnabled
+                    externalLinkWarningEnabled = externalLinkWarningEnabled,
+                    privacyScrambleEnabled = privacyScrambleEnabled,
+                    replyCount = itemState.replyCount,
+                    onThreadBadgeClick = { actions.onOpenThread(message.id) }
                 )
             }
 
@@ -143,6 +148,7 @@ object MessageItemUiMapper {
     fun map(
         messages: PersistentList<MessageUiModel>,
         repliedMessagesMap: PersistentMap<MessageId, MessageUiModel>,
+        replyCountsMap: PersistentMap<MessageId, Int>,
         selectedMessageIds: PersistentSet<MessageId>,
         selectedImagePaths: PersistentMap<MessageId, PersistentSet<String>>,
         blinkMessageId: MessageId?,
@@ -156,6 +162,7 @@ object MessageItemUiMapper {
             MessageItemUiState(
                 message = current,
                 repliedMessage = repliedMessagesMap[current.id],
+                replyCount = replyCountsMap[current.id] ?: 0,
                 isSelected = current.id in selectedMessageIds,
                 selectedImagePaths = selectedImagePaths[current.id] ?: persistentSetOf(),
                 showTimestamp = prev == null || current.timestamp - prev.timestamp > Constants.TIME_GAP_FOR_HEADER,

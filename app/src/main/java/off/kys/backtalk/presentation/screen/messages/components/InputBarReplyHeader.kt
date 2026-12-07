@@ -73,17 +73,26 @@ fun InputBarReplyHeader(
 
                 val messageToShow = editingMessage ?: replyingTo
                 if (messageToShow != null) {
-                    Text(
-                        text = messageToShow.visibleText.ifEmpty {
-                            if (messageToShow.hasVoice) stringResource(R.string.chat_voice_message)
+                    if (messageToShow.visibleText.isNotEmpty()) {
+                        SmartText(
+                            text = messageToShow.visibleText,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            clickableLink = false
+                        )
+                    } else {
+                        Text(
+                            text = if (messageToShow.hasVoice) stringResource(R.string.chat_voice_message)
                             else if (messageToShow.hasImages) stringResource(R.string.chat_media_image)
-                            else stringResource(R.string.chat_media_general)
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                            else stringResource(R.string.chat_media_general),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
 

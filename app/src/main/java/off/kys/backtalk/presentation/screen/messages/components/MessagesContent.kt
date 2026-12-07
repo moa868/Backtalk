@@ -85,6 +85,9 @@ fun MessagesContent(
             override fun onScrollToMessage(messageId: MessageId) =
                 actions.onScrollToMessage(messageId)
 
+            override fun onOpenThread(messageId: MessageId) =
+                actions.onOpenThread(messageId)
+
             override fun onTagClick(tag: String) = actions.onEvent(MessagesUiEvent.SelectTag(tag))
             override fun onToggleImageSelect(messageId: MessageId, path: String) =
                 actions.onEvent(MessagesUiEvent.ToggleImageSelection(messageId, path))
@@ -102,6 +105,7 @@ fun MessagesContent(
         val items = MessageItemUiMapper.map(
             messages = state.filteredMessages,
             repliedMessagesMap = state.repliedMessagesMap,
+            replyCountsMap = state.replyCountsMap,
             selectedMessageIds = state.selectedMessageIds,
             selectedImagePaths = state.selectedImagePaths,
             blinkMessageId = state.blinkMessageId,
@@ -115,7 +119,8 @@ fun MessagesContent(
             contextMenuEntityId = state.messageContextMenuEntity?.id,
             hapticFeedbackEnabled = state.hapticFeedbackEnabled,
             externalLinkWarningEnabled = state.externalLinkWarningEnabled,
-            disableContextMenuOnLongClick = state.disableContextMenuOnLongClick
+            disableContextMenuOnLongClick = state.disableContextMenuOnLongClick,
+            privacyScrambleEnabled = state.privacyScrambleEnabled
         )
     }
 
@@ -140,6 +145,7 @@ fun MessagesContent(
                 PinnedMessageBar(
                     pinnedMessages = state.pinnedMessages,
                     activeIndex = state.activePinnedMessageIndex,
+                    privacyScrambleEnabled = state.privacyScrambleEnabled,
                     onClick = { actions.onNavigatePinned() },
                     onListClick = { actions.onEvent(MessagesUiEvent.TogglePinnedMessagesDialog(true)) }
                 )
@@ -162,6 +168,7 @@ fun MessagesContent(
         if (state.showPinnedMessagesDialog) {
             PinnedMessagesDialog(
                 pinnedMessages = state.pinnedMessages,
+                privacyScrambleEnabled = state.privacyScrambleEnabled,
                 onMessageClick = { actions.onScrollToMessage(it.id) },
                 onUnpinClick = { actions.onEvent(MessagesUiEvent.TogglePinMessage(it.id, false)) },
                 onDismiss = { actions.onEvent(MessagesUiEvent.TogglePinnedMessagesDialog(false)) }

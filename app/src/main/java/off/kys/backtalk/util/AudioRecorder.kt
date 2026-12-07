@@ -27,26 +27,42 @@ class AudioRecorder(private val context: Context) {
     private var amplitudeJob: Job? = null
     private val scope = CoroutineScope(Dispatchers.IO)
 
-    fun startRecording() {
+    fun startRecording(): Boolean {
         val file = File(context.cacheDir, "recording_${System.currentTimeMillis()}.m4a")
         recordingFile = file
 
-        recorder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val newRecorder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             MediaRecorder(context)
         } else {
             @Suppress("DEPRECATION")
             MediaRecorder()
-        }.apply {
-            setAudioSource(MediaRecorder.AudioSource.MIC)
-            setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-            setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-            setOutputFile(file.absolutePath)
+        }
 
-            prepare()
-            start()
+        try {
+            newRecorder.apply {
+                setAudioSource(MediaRecorder.AudioSource.MIC)
+                setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+                setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+                setOutputFile(file.absolutePath)
+
+                prepare()
+                start()
+            }
+            recorder = newRecorder
+        } catch (_: Exception) {
+            try {
+                newRecorder.release()
+            } catch (_: Exception) {
+                // Ignore
+            }
+            file.delete()
+            recordingFile = null
+            recorder = null
+            return false
         }
 
         _amplitudes.value = emptyList()
+        amplitudeJob?.cancel()
         amplitudeJob = scope.launch {
             while (true) {
                 delay(100)
@@ -59,6 +75,7 @@ class AudioRecorder(private val context: Context) {
                 _amplitudes.value += normalizedAmplitude
             }
         }
+        return true
     }
 
     fun stopRecording(): File? {

@@ -1,5 +1,6 @@
 package off.kys.backtalk.presentation.event
 
+import off.kys.backtalk.common.ThreadGroupingMode
 import off.kys.backtalk.domain.model.MessageId
 import off.kys.backtalk.presentation.model.MessageUiModel
 
@@ -255,4 +256,29 @@ sealed interface MessagesUiEvent {
      * UI event to navigate to the onboarding screen from the changelog.
      */
     data object SeeOnboarding : MessagesUiEvent
+
+    /**
+     * UI event to toggle shoulder-surf privacy scramble mode.
+     */
+    data class TogglePrivacyScramble(val enabled: Boolean) : MessagesUiEvent
+
+    /**
+     * UI event to change how Threads groups messages.
+     */
+    data class SetThreadGroupingMode(val mode: ThreadGroupingMode) : MessagesUiEvent
+
+    /**
+     * UI event to request scrolling to a message upon returning to the main timeline.
+     */
+    data class RequestScrollToMessage(val id: MessageId) : MessagesUiEvent
+
+    /**
+     * UI event acknowledging that [RequestScrollToMessage] has been handled.
+     */
+    data object ConsumedPendingScrollToMessage : MessagesUiEvent
+
+    /**
+     * UI event to send a text reply directly to a specific target message (e.g. from Thread detail).
+     */
+    data class SendReplyToMessage(val text: String, val repliedToId: MessageId) : MessagesUiEvent
 }

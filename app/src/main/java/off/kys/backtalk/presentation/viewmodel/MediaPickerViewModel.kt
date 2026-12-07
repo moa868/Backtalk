@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import off.kys.backtalk.R
+import off.kys.backtalk.common.MediaAccessLevel
 import off.kys.backtalk.domain.model.MediaFolder
 import off.kys.backtalk.domain.model.MediaItem
 import off.kys.backtalk.domain.repository.MediaRepository
@@ -29,17 +30,57 @@ class MediaPickerViewModel(
             is MediaPickerEvent.ToggleMediaSelection -> toggleSelection(event.uri, event.type)
             is MediaPickerEvent.SelectFolder -> selectFolder(event.folderId)
             is MediaPickerEvent.UpdateCaption -> _uiState.update { it.copy(captionText = event.text) }
-            is MediaPickerEvent.PermissionsResult -> handlePermissionsResult(event.cameraGranted, event.mediaGranted)
-            MediaPickerEvent.ClearSelection -> _uiState.update { it.copy(selectedUris = emptySet(), captionText = "") }
+            is MediaPickerEvent.PermissionsResult -> handlePermissionsResult(
+                event.cameraGranted,
+                event.accessLevel
+            )
+            is MediaPickerEvent.SystemPickerSelected -> handleSystemPickerSelected(event.items)
+            MediaPickerEvent.ClearSelection -> _uiState.update {
+                it.copy(selectedUris = emptySet(), captionText = "")
+            }
             MediaPickerEvent.RequestPermissions -> { /* Handled in UI via Launcher */ }
         }
     }
 
-    private fun handlePermissionsResult(cameraGranted: Boolean, mediaGranted: Boolean) {
-        _uiState.update { it.copy(hasCameraPermission = cameraGranted, hasMediaPermission = mediaGranted) }
+    private fun handlePermissionsResult(cameraGranted: Boolean, accessLevel: MediaAccessLevel) {
+        val mediaGranted = accessLevel != MediaAccessLevel.NONE
+        _uiState.update {
+            it.copy(
+                hasCameraPermission = cameraGranted,
+                hasMediaPermission = mediaGranted,
+                mediaAccessLevel = accessLevel
+            )
+        }
         if (mediaGranted) {
             loadMedia()
+        } else {
+            updateFilteredMedia()
         }
+    }
+
+    private fun handleSystemPickerSelected(items: List<MediaItem>) {
+        if (items.isEmpty()) return
+        _uiState.update { state ->
+            val existingByUri = state.systemPickedItems.associateBy { it.uri }
+            val mergedPicked = buildList {
+                items.forEach { add(it) }
+                state.systemPickedItems.forEach { old ->
+                    if (items.none { it.uri == old.uri }) add(old)
+                }
+            }
+            val newSelectedUris = state.selectedUris + items.map { it.uri }
+            val lastType = items.lastOrNull()?.type ?: state.selectedType
+            state.copy(
+                systemPickedItems = if (existingByUri.size == mergedPicked.size && items.all { it.uri in existingByUri }) {
+                    state.systemPickedItems
+                } else {
+                    mergedPicked
+                },
+                selectedUris = newSelectedUris,
+                selectedType = lastType
+            )
+        }
+        updateFilteredMedia()
     }
 
     private fun loadMedia() {
@@ -94,12 +135,18 @@ class MediaPickerViewModel(
 
     private fun updateFilteredMedia() {
         _uiState.update { state ->
-            val filtered = if (state.selectedFolderId == "all") {
+            val galleryFiltered = if (state.selectedFolderId == "all") {
                 state.mediaItems
             } else {
                 state.mediaItems.filter { it.bucketId == state.selectedFolderId }
             }
-            state.copy(filteredMediaItems = filtered)
+            val combined = if (state.selectedFolderId == "all" && state.systemPickedItems.isNotEmpty()) {
+                val galleryUris = galleryFiltered.mapTo(HashSet()) { it.uri }
+                state.systemPickedItems.filter { it.uri !in galleryUris } + galleryFiltered
+            } else {
+                galleryFiltered
+            }
+            state.copy(filteredMediaItems = combined)
         }
     }
 

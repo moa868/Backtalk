@@ -1,12 +1,14 @@
 package off.kys.backtalk.presentation.state.media
 
 import android.net.Uri
+import off.kys.backtalk.common.MediaAccessLevel
 import off.kys.backtalk.domain.model.MediaFolder
 import off.kys.backtalk.domain.model.MediaItem
 import off.kys.backtalk.util.emptyString
 
 data class MediaPickerState(
     val mediaItems: List<MediaItem> = emptyList(),
+    val systemPickedItems: List<MediaItem> = emptyList(),
     val folders: List<MediaFolder> = emptyList(),
     val filteredMediaItems: List<MediaItem> = emptyList(),
     val selectedFolderId: String = "all",
@@ -15,5 +17,6 @@ data class MediaPickerState(
     val captionText: String = emptyString(),
     val hasCameraPermission: Boolean = false,
     val hasMediaPermission: Boolean = false,
+    val mediaAccessLevel: MediaAccessLevel = MediaAccessLevel.NONE,
     val isLoading: Boolean = false
 )

@@ -12,6 +12,7 @@ interface MessagesListActions {
     fun onToggleSelect(messageId: MessageId)
     fun onLongClick(message: MessageUiModel?)
     fun onScrollToMessage(messageId: MessageId)
+    fun onOpenThread(messageId: MessageId)
     fun onTagClick(tag: String)
     fun onToggleImageSelect(messageId: MessageId, path: String)
     fun onMarkSwipeHintShown()

@@ -12,24 +12,26 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -318,6 +321,7 @@ suspend fun fetchLinkMetadata(url: String, context: Context): LinkMetadata =
 fun LinkPreviewCard(
     url: String,
     modifier: Modifier = Modifier,
+    inBubble: Boolean = false,
     onClick: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -326,13 +330,10 @@ fun LinkPreviewCard(
     var state by remember(url) { mutableStateOf<LinkPreviewState>(LinkPreviewState.Loading) }
     var loadTrigger by remember(url) { mutableIntStateOf(0) }
 
-    val handleClick by rememberUpdatedState(
+    val handleClick by rememberUpdatedState<() -> Unit>(
         onClick ?: {
-            try {
-                uriHandler.openUri(url)
-            } finally {
-
-            }
+            runCatching { uriHandler.openUri(url) }
+            Unit
         }
     )
 
@@ -343,40 +344,87 @@ fun LinkPreviewCard(
             .getOrElse { e -> LinkPreviewState.Error(e.message ?: previewErrorMessage) }
     }
 
-    ElevatedCard(
-        onClick = handleClick,
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        )
-    ) {
-        AnimatedContent(
-            targetState = state,
-            transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(180)) },
-            label = "linkPreviewState",
-        ) { currentState ->
-            when (currentState) {
-                is LinkPreviewState.Loading -> LinkPreviewSkeleton()
-                is LinkPreviewState.Error -> LinkPreviewError(
-                    url = url,
-                    message = currentState.message,
-                    onRetry = { loadTrigger++ },
-                )
+    val bubbleContentColor = contentColorFor(MaterialTheme.colorScheme.primary)
+    val containerColor = if (inBubble) {
+        bubbleContentColor.copy(alpha = 0.14f)
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerLow
+    }
+    val accentBarColor = if (inBubble) {
+        bubbleContentColor.copy(alpha = 0.85f)
+    } else {
+        MaterialTheme.colorScheme.primary
+    }
+    val primaryTextColor = if (inBubble) bubbleContentColor else MaterialTheme.colorScheme.onSurface
+    val secondaryTextColor = if (inBubble) {
+        bubbleContentColor.copy(alpha = 0.82f)
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val siteTextColor = if (inBubble) bubbleContentColor else MaterialTheme.colorScheme.primary
 
-                is LinkPreviewState.Success -> LinkPreviewContent(
-                    metadata = currentState.metadata,
-                )
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = handleClick),
+        shape = RoundedCornerShape(8.dp),
+        color = containerColor
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .fillMaxHeight()
+                    .background(accentBarColor)
+            )
+
+            Box(modifier = Modifier.weight(1f)) {
+                AnimatedContent(
+                    targetState = state,
+                    transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(180)) },
+                    label = "linkPreviewState",
+                ) { currentState ->
+                    when (currentState) {
+                        is LinkPreviewState.Loading -> LinkPreviewSkeleton(inBubble = inBubble)
+                        is LinkPreviewState.Error -> LinkPreviewError(
+                            url = url,
+                            message = currentState.message,
+                            textColor = primaryTextColor,
+                            secondaryColor = secondaryTextColor,
+                            onRetry = { loadTrigger++ },
+                        )
+
+                        is LinkPreviewState.Success -> LinkPreviewContent(
+                            metadata = currentState.metadata,
+                            siteColor = siteTextColor,
+                            titleColor = primaryTextColor,
+                            descriptionColor = secondaryTextColor
+                        )
+                    }
+                }
             }
         }
     }
 }
 
+/**
+ * Compact Telegram-style link preview: site/title/description on the left, small rounded
+ * square thumbnail (56dp) on the right so links never inflate into half-screen banners.
+ */
 @Composable
-private fun LinkPreviewContent(metadata: LinkMetadata) {
+private fun LinkPreviewContent(
+    metadata: LinkMetadata,
+    siteColor: Color,
+    titleColor: Color,
+    descriptionColor: Color
+) {
     val context = LocalContext.current
 
-    // Explicitly configure ImageRequests to enable explicit disk cache policies.
     val previewImageRequest = remember(metadata.imageUrl) {
         ImageRequest.Builder(context)
             .data(metadata.imageUrl)
@@ -395,114 +443,80 @@ private fun LinkPreviewContent(metadata: LinkMetadata) {
             .build()
     }
 
-    BoxWithConstraints {
-        val useVerticalLayout = maxWidth >= 280.dp && metadata.imageUrl != null
-
-        if (useVerticalLayout) {
-            Column {
-                AsyncImage(
-                    model = previewImageRequest,
-                    contentDescription = metadata.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(16f / 9f)
-                )
-                LinkPreviewTextContent(
-                    metadata = metadata,
-                    faviconRequest = faviconImageRequest,
-                    isCompact = false
-                )
-            }
-        } else {
-            Row(
-                modifier = Modifier.padding(8.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (metadata.imageUrl != null) {
-                    AsyncImage(
-                        model = previewImageRequest,
-                        contentDescription = metadata.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(if (this@BoxWithConstraints.maxWidth < 200.dp) 56.dp else 72.dp)
-                            .clip(MaterialTheme.shapes.small),
-                    )
-                }
-                LinkPreviewTextContent(
-                    metadata = metadata,
-                    faviconRequest = faviconImageRequest,
-                    isCompact = true,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun LinkPreviewTextContent(
-    metadata: LinkMetadata,
-    faviconRequest: ImageRequest,
-    isCompact: Boolean,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier.padding(if (isCompact) 0.dp else 12.dp),
-        verticalArrangement = Arrangement.spacedBy(if (isCompact) 2.dp else 4.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.Top
     ) {
-        if (metadata.domain != null) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (metadata.faviconUrl != null) {
-                    AsyncImage(
-                        model = faviconRequest,
-                        contentDescription = null,
-                        modifier = Modifier
-                            .size(12.dp)
-                            .clip(CircleShape),
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            val headerLabel = metadata.siteName?.takeIf { it.isNotBlank() } ?: metadata.domain
+            if (headerLabel != null) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (metadata.faviconUrl != null) {
+                        AsyncImage(
+                            model = faviconImageRequest,
+                            contentDescription = null,
+                            modifier = Modifier
+                                .size(13.dp)
+                                .clip(CircleShape),
+                        )
+                    }
+                    Text(
+                        text = headerLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = siteColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
+            }
+
+            metadata.title?.takeIf { it.isNotBlank() }?.let { title ->
                 Text(
-                    text = metadata.domain,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    text = title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    color = titleColor
+                )
+            }
+
+            metadata.description?.takeIf { it.isNotBlank() }?.let { desc ->
+                Text(
+                    text = desc,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    color = descriptionColor
                 )
             }
         }
 
-        metadata.title?.let {
-            Text(
-                text = it,
-                style = if (isCompact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                maxLines = if (isCompact) 1 else 2,
-                overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onSurface
+        if (metadata.imageUrl != null) {
+            AsyncImage(
+                model = previewImageRequest,
+                contentDescription = metadata.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(RoundedCornerShape(8.dp))
             )
         }
-
-        if (!isCompact || metadata.title == null) {
-            metadata.description?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = if (isCompact) 2 else 3,
-                    overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
     }
 }
 
 @Composable
-private fun LinkPreviewSkeleton() {
+private fun LinkPreviewSkeleton(inBubble: Boolean = false) {
     val transition = rememberInfiniteTransition(label = "shimmer")
     val sweepPosition by transition.animateFloat(
         initialValue = -600f,
@@ -514,71 +528,44 @@ private fun LinkPreviewSkeleton() {
         label = "shimmerSweep",
     )
 
+    val base = if (inBubble) {
+        contentColorFor(MaterialTheme.colorScheme.primary).copy(alpha = 0.18f)
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant
+    }
+    val highlight = if (inBubble) {
+        contentColorFor(MaterialTheme.colorScheme.primary).copy(alpha = 0.32f)
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+
     val shimmerBrush = Brush.linearGradient(
-        colors = listOf(
-            MaterialTheme.colorScheme.surfaceVariant,
-            MaterialTheme.colorScheme.surfaceContainerHigh,
-            MaterialTheme.colorScheme.surfaceVariant,
-        ),
+        colors = listOf(base, highlight, base),
         start = Offset(sweepPosition, 0f),
         end = Offset(sweepPosition + 600f, 300f),
     )
 
-    BoxWithConstraints {
-        val useVerticalLayout = maxWidth >= 280.dp
-
-        if (useVerticalLayout) {
-            Column {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(16f / 9f)
-                        .background(shimmerBrush),
-                )
-                Column(
-                    modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            Modifier
-                                .size(16.dp)
-                                .clip(CircleShape)
-                                .background(shimmerBrush)
-                        )
-                        SkeletonLine(widthFraction = 0.35f, height = 12.dp, brush = shimmerBrush)
-                    }
-                    SkeletonLine(widthFraction = 0.90f, height = 20.dp, brush = shimmerBrush)
-                    SkeletonLine(widthFraction = 0.65f, height = 20.dp, brush = shimmerBrush)
-                    Spacer(Modifier.height(4.dp))
-                    SkeletonLine(widthFraction = 1.00f, height = 14.dp, brush = shimmerBrush)
-                    SkeletonLine(widthFraction = 0.95f, height = 14.dp, brush = shimmerBrush)
-                }
-            }
-        } else {
-            Row(
-                modifier = Modifier.padding(8.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    Modifier
-                        .size(72.dp)
-                        .clip(MaterialTheme.shapes.small)
-                        .background(shimmerBrush)
-                )
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    SkeletonLine(0.8f, 16.dp, shimmerBrush)
-                    SkeletonLine(0.5f, 12.dp, shimmerBrush)
-                }
-            }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.weight(1f)
+        ) {
+            SkeletonLine(0.45f, 11.dp, shimmerBrush)
+            SkeletonLine(0.85f, 14.dp, shimmerBrush)
+            SkeletonLine(0.70f, 11.dp, shimmerBrush)
         }
+        Box(
+            Modifier
+                .size(56.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(shimmerBrush)
+        )
     }
 }
 
@@ -586,42 +573,48 @@ private fun LinkPreviewSkeleton() {
 private fun LinkPreviewError(
     url: String,
     message: String = stringResource(R.string.link_preview_error_default),
+    textColor: Color = MaterialTheme.colorScheme.error,
+    secondaryColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     onRetry: () -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             painter = painterResource(R.drawable.round_link_off_24),
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.error,
+            tint = textColor,
+            modifier = Modifier.size(18.dp)
         )
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
                 text = message,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.labelMedium,
+                color = textColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = url,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = secondaryColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(onClick = onRetry) {
+        IconButton(onClick = onRetry, modifier = Modifier.size(32.dp)) {
             Icon(
                 painter = painterResource(R.drawable.round_refresh_24),
                 contentDescription = stringResource(R.string.link_preview_retry),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = secondaryColor,
+                modifier = Modifier.size(18.dp)
             )
         }
     }
@@ -644,64 +637,14 @@ private fun SkeletonLine(
     )
 }
 
-@Preview(showBackground = true, widthDp = 400)
+@Preview(showBackground = true, widthDp = 320)
 @Composable
-private fun PreviewSuccessWide() {
+private fun PreviewLinkPreviewCompact() {
     MaterialTheme {
         Box(modifier = Modifier.padding(16.dp)) {
             LinkPreviewCard(
                 url = "https://kotlinlang.org/docs/compose.html",
             )
-        }
-    }
-}
-
-@Preview(showBackground = true, widthDp = 250)
-@Composable
-private fun PreviewSuccessCompact() {
-    MaterialTheme {
-        Box(modifier = Modifier.padding(16.dp)) {
-            LinkPreviewCard(
-                url = "https://kotlinlang.org/docs/compose.html",
-            )
-        }
-    }
-}
-
-@Preview(showBackground = true, widthDp = 400)
-@Composable
-private fun PreviewLoadingWide() {
-    MaterialTheme {
-        Box(modifier = Modifier.padding(16.dp)) {
-            ElevatedCard(
-                shape = MaterialTheme.shapes.medium,
-                colors = CardDefaults.elevatedCardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                )
-            ) {
-                LinkPreviewSkeleton()
-            }
-        }
-    }
-}
-
-@Preview(showBackground = true, widthDp = 400)
-@Composable
-private fun PreviewError() {
-    MaterialTheme {
-        Box(modifier = Modifier.padding(16.dp)) {
-            ElevatedCard(
-                shape = MaterialTheme.shapes.medium,
-                colors = CardDefaults.elevatedCardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                )
-            ) {
-                LinkPreviewError(
-                    url = "https://example.com/broken-link",
-                    message = "Connection timed out",
-                    onRetry = {},
-                )
-            }
         }
     }
 }

@@ -14,5 +14,6 @@ data class MessagesListUiState(
     val contextMenuEntityId: MessageId? = null,
     val hapticFeedbackEnabled: Boolean = true,
     val externalLinkWarningEnabled: Boolean = true,
-    val disableContextMenuOnLongClick: Boolean = false
+    val disableContextMenuOnLongClick: Boolean = false,
+    val privacyScrambleEnabled: Boolean = false
 )

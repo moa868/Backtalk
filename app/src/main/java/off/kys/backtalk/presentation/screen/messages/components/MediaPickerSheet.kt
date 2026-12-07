@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
@@ -46,6 +47,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -55,6 +57,7 @@ import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -71,6 +74,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -90,10 +94,14 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import coil.compose.rememberAsyncImagePainter
 import kotlinx.coroutines.launch
 import off.kys.backtalk.R
+import off.kys.backtalk.common.MediaAccessLevel
+import off.kys.backtalk.common.getMediaAccessLevel
 import off.kys.backtalk.domain.model.MediaItem
 import off.kys.backtalk.presentation.event.MediaPickerEvent
 import off.kys.backtalk.presentation.screen.camera.CameraCaptureScreen
 import off.kys.backtalk.presentation.viewmodel.MediaPickerViewModel
+import off.kys.backtalk.util.VideoMediaHelper
+import off.kys.backtalk.util.rememberVideoThumbnail
 import org.koin.androidx.compose.koinViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -113,9 +121,11 @@ fun MediaPickerSheet(
         val permissions = mutableListOf<String>()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             permissions.add(Manifest.permission.READ_MEDIA_IMAGES)
+            permissions.add(Manifest.permission.READ_MEDIA_VIDEO)
             permissions.add(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             permissions.add(Manifest.permission.READ_MEDIA_IMAGES)
+            permissions.add(Manifest.permission.READ_MEDIA_VIDEO)
         } else {
             permissions.add(Manifest.permission.READ_EXTERNAL_STORAGE)
         }
@@ -131,14 +141,37 @@ fun MediaPickerSheet(
                 Manifest.permission.CAMERA
             ) == PackageManager.PERMISSION_GRANTED)
 
-        val mediaGranted = mediaPermissions.any {
-            permissions[it] ?: (ContextCompat.checkSelfPermission(
-                context,
-                it
-            ) == PackageManager.PERMISSION_GRANTED)
-        }
+        viewModel.onEvent(
+            MediaPickerEvent.PermissionsResult(
+                cameraGranted = cameraGranted,
+                accessLevel = context.getMediaAccessLevel()
+            )
+        )
+    }
 
-        viewModel.onEvent(MediaPickerEvent.PermissionsResult(cameraGranted, mediaGranted))
+    val systemPhotoPickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(10)
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            val picked = uris.map { uri ->
+                val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
+                MediaItem(uri = uri, type = mime)
+            }
+            viewModel.onEvent(MediaPickerEvent.SystemPickerSelected(picked))
+            if (sheetState.currentValue != SheetValue.Expanded) {
+                scope.launch { sheetState.expand() }
+            }
+        }
+    }
+
+    fun launchSystemPhotoPicker() {
+        systemPhotoPickerLauncher.launch(
+            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
+        )
+    }
+
+    fun requestGalleryPermissions() {
+        permissionLauncher.launch(mediaPermissions)
     }
 
     LaunchedEffect(Unit) {
@@ -146,19 +179,20 @@ fun MediaPickerSheet(
             context,
             Manifest.permission.CAMERA
         ) == PackageManager.PERMISSION_GRANTED
-        val hasMedia = mediaPermissions.any {
-            ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
-        }
+        val accessLevel = context.getMediaAccessLevel()
 
-        if (!hasCamera || !hasMedia) {
+        if (!hasCamera && accessLevel == MediaAccessLevel.NONE) {
             val toRequest = mutableListOf(Manifest.permission.CAMERA)
             toRequest.addAll(mediaPermissions)
             permissionLauncher.launch(toRequest.toTypedArray())
+        } else if (accessLevel == MediaAccessLevel.NONE) {
+            permissionLauncher.launch(mediaPermissions)
         } else {
+            // Respect FULL and PARTIAL ("Selected Photos Access") without nagging on every open
             viewModel.onEvent(
                 MediaPickerEvent.PermissionsResult(
-                    cameraGranted = true,
-                    mediaGranted = true
+                    cameraGranted = hasCamera,
+                    accessLevel = accessLevel
                 )
             )
         }
@@ -200,11 +234,84 @@ fun MediaPickerSheet(
                             .padding(bottom = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        if (uiState.mediaAccessLevel == MediaAccessLevel.PARTIAL) {
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 4.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.round_security_24),
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.media_picker_partial_access_banner),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    TextButton(
+                                        onClick = {
+                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                                                requestGalleryPermissions()
+                                            } else {
+                                                launchSystemPhotoPicker()
+                                            }
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.media_picker_manage_selected),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
                         LazyRow(
                             modifier = Modifier.fillMaxWidth(),
                             contentPadding = PaddingValues(horizontal = 4.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
+                            item(key = "system_picker_chip") {
+                                FilterChip(
+                                    selected = false,
+                                    onClick = { launchSystemPhotoPicker() },
+                                    leadingIcon = {
+                                        Icon(
+                                            painter = painterResource(R.drawable.round_image_24),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    },
+                                    label = {
+                                        Text(
+                                            text = stringResource(R.string.media_picker_system_pick),
+                                            style = MaterialTheme.typography.labelLarge
+                                        )
+                                    },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                                        labelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        iconColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                    ),
+                                    border = null,
+                                    shape = RoundedCornerShape(12.dp)
+                                )
+                            }
                             items(uiState.folders) { folder ->
                                 val isSelected = uiState.selectedFolderId == folder.id
                                 FilterChip(
@@ -250,11 +357,11 @@ fun MediaPickerSheet(
                                         onClick = {
                                             onDismiss()
                                             navigator.push(
-                                                CameraCaptureScreen { uri ->
+                                                CameraCaptureScreen { uri, mimeType, caption ->
                                                     onMediaSelected(
                                                         listOf(uri),
-                                                        "image/jpeg",
-                                                        null
+                                                        mimeType,
+                                                        caption
                                                     )
                                                 }
                                             )
@@ -304,6 +411,44 @@ fun MediaPickerSheet(
                                             }
                                         }
                                     )
+                                }
+                            }
+                        }
+
+                        if (uiState.mediaAccessLevel == MediaAccessLevel.NONE) {
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.media_picker_no_permission_desc),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        FilledTonalButton(
+                                            onClick = { launchSystemPhotoPicker() },
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text(text = stringResource(R.string.media_picker_system_pick_full))
+                                        }
+                                        TextButton(onClick = { requestGalleryPermissions() }) {
+                                            Text(text = stringResource(R.string.media_picker_grant_permission))
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -497,12 +642,70 @@ private fun GalleryItem(
                 else Modifier
             )
     ) {
-        Image(
-            painter = rememberAsyncImagePainter(item.uri),
-            contentDescription = null,
-            modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop
-        )
+        if (item.isVideo) {
+            val videoInfo = rememberVideoThumbnail(item.uri)
+            val thumbBitmap = videoInfo?.bitmap
+            if (thumbBitmap != null) {
+                Image(
+                    bitmap = thumbBitmap.asImageBitmap(),
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.round_videocam_24),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
+            }
+        } else {
+            Image(
+                painter = rememberAsyncImagePainter(item.uri),
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+        }
+
+        if (item.isVideo) {
+            Surface(
+                color = Color.Black.copy(alpha = 0.65f),
+                shape = RoundedCornerShape(6.dp),
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(6.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.round_videocam_24),
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    if (item.durationMillis > 0L) {
+                        Text(
+                            text = VideoMediaHelper.formatDuration(item.durationMillis),
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            }
+        }
 
         Box(
             modifier = Modifier

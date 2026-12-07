@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import off.kys.backtalk.R
@@ -37,6 +38,7 @@ fun ReplyPreview(
     modifier: Modifier = Modifier,
     text: String,
     voicePath: String? = null,
+    isDeleted: Boolean = false,
     onPreviewClick: () -> Unit
 ) {
     val cornerShape = RoundedCornerShape(4.dp)
@@ -45,16 +47,25 @@ fun ReplyPreview(
         modifier = modifier
             .height(IntrinsicSize.Min)
             .clip(cornerShape)
-            .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.35f))
-            .clickable {
-                onPreviewClick()
-            },
+            .background(
+                MaterialTheme.colorScheme.onBackground.copy(
+                    alpha = if (isDeleted) 0.2f else 0.35f
+                )
+            )
+            .then(
+                if (isDeleted) Modifier
+                else Modifier.clickable { onPreviewClick() }
+            ),
     ) {
         Box(
             modifier = Modifier
                 .width(3.dp)
                 .fillMaxHeight()
-                .background(MaterialTheme.colorScheme.background)
+                .background(
+                    MaterialTheme.colorScheme.background.copy(
+                        alpha = if (isDeleted) 0.6f else 1f
+                    )
+                )
         )
         Column(
             modifier = Modifier.padding(
@@ -63,7 +74,16 @@ fun ReplyPreview(
             ),
             verticalArrangement = Arrangement.Center
         ) {
-            if (voicePath != null) {
+            if (isDeleted) {
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontStyle = FontStyle.Italic,
+                    color = MaterialTheme.colorScheme.background.copy(alpha = 0.75f),
+                    overflow = TextOverflow.Ellipsis,
+                    maxLines = 1
+                )
+            } else if (voicePath != null) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)

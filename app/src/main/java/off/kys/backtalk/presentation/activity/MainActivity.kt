@@ -149,7 +149,7 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
 
-                    intent.type?.startsWith("image/") == true -> {
+                    intent.type?.startsWith("image/") == true || intent.type?.startsWith("video/") == true -> {
                         IntentCompat.getParcelableExtra(
                             intent,
                             Intent.EXTRA_STREAM,
@@ -163,7 +163,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             Intent.ACTION_SEND_MULTIPLE -> {
-                if (intent.type?.startsWith("image/") == true) {
+                if (intent.type?.startsWith("image/") == true || intent.type?.startsWith("video/") == true) {
                     IntentCompat.getParcelableArrayListExtra(
                         intent,
                         Intent.EXTRA_STREAM,

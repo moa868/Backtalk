@@ -23,6 +23,7 @@ data class SettingsUiState(
     val lockOnScreenOff: Boolean = false,
     val lockTimeoutMillis: Long = 0L,
     val secureScreenEnabled: Boolean = false,
+    val privacyScrambleEnabled: Boolean = false,
     val autoUpdateEnabled: Boolean = false,
     val autoExportEnabled: Boolean = false,
     val autoRepeatFrequency: RepeatFrequency = RepeatFrequency.DAILY,

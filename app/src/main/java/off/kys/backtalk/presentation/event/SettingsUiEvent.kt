@@ -23,6 +23,7 @@ sealed class SettingsUiEvent {
     data class OnLockOnScreenOffToggle(val enabled: Boolean) : SettingsUiEvent()
     data class OnLockTimeoutChange(val timeoutMillis: Long) : SettingsUiEvent()
     data class OnSecureScreenToggle(val enabled: Boolean) : SettingsUiEvent()
+    data class OnPrivacyScrambleToggle(val enabled: Boolean) : SettingsUiEvent()
     data class OnAutoUpdateToggle(val enabled: Boolean) : SettingsUiEvent()
     data class OnAutoExportToggle(val enabled: Boolean) : SettingsUiEvent()
     data class OnAutoExportIntervalChange(val interval: RepeatFrequency) : SettingsUiEvent()

@@ -84,12 +84,12 @@
     <string name="chat_edited_at">编辑于 %1$s</string>
     <string name="chat_editing_locked">编辑已锁定</string>
     <string name="chat_input_caption_hint">添加说明…</string>
-    <string name="chat_input_format_bold">粗体</string>
+    <string name="chat_input_format_bold">B</string>
     <string name="chat_input_format_escape" translatable="false">\\</string>
-    <string name="chat_input_format_italic">斜体</string>
-    <string name="chat_input_format_monospace">等宽</string>
-    <string name="chat_input_format_strikethrough">删除线</string>
-    <string name="chat_input_format_underline">下划线</string>
+    <string name="chat_input_format_italic">I</string>
+    <string name="chat_input_format_monospace">M</string>
+    <string name="chat_input_format_strikethrough">S</string>
+    <string name="chat_input_format_underline">U</string>
     <string name="chat_input_hint">写点什么…</string>
     <string name="chat_input_hold_to_record">按住录音</string>
     <string name="chat_input_record_cd">录音</string>
@@ -510,4 +510,42 @@
     <string name="update_dialog_action_now">立即更新</string>
     <string name="update_dialog_message">版本 %1$s 已可用。\n\n%2$s</string>
     <string name="update_dialog_title">有可用更新</string>
+    <!-- Privacy Scramble -->
+    <string name="chat_privacy_scramble_off">关闭背后注意模式</string>
+    <string name="chat_privacy_scramble_on">开启背后注意模式</string>
+    <string name="settings_privacy_scramble">背后注意模式</string>
+    <string name="settings_privacy_scramble_summary">将消息文字默认伪装为符号、字母和 Emoji；点击消息查看原样，再次点击或 10 秒无操作自动切回乱码</string>
+    <!-- Threads -->
+    <string name="chat_reply_deleted_message">原消息已删除</string>
+    <string name="thread_reply_count">%1$d 条评论</string>
+    <string name="threads_at_you">@你</string>
+    <string name="threads_detail_title">动态详情</string>
+    <string name="threads_empty_desc">在主聊天中发送任意独立消息，就会以推文形式展示在这里。</string>
+    <string name="threads_empty_title">暂无动态</string>
+    <string name="threads_locate_in_chat">定位</string>
+    <string name="threads_mode_replies_and_time">回复 + 邻近消息</string>
+    <string name="threads_mode_strict_replies">仅按回复</string>
+    <string name="threads_no_comments_yet">还没有评论，在下方写下第一条吧。</string>
+    <string name="threads_reply_hint">添加评论…</string>
+    <string name="threads_replying_to_snippet">回复：%1$s</string>
+    <string name="threads_title">Threads</string>
+    <string name="threads_you">你</string>
+    <!-- Camera & Video -->
+    <string name="camera_mode_photo">拍照</string>
+    <string name="camera_mode_video">录像</string>
+    <string name="chat_media_video">视频</string>
+    <string name="video_preview_error">无法播放此视频</string>
+    <string name="video_preview_pause">暂停</string>
+    <string name="video_preview_play">播放</string>
+    <!-- Selected Photos Access -->
+    <string name="media_picker_grant_permission">授予权限</string>
+    <string name="media_picker_manage_selected">管理</string>
+    <string name="media_picker_no_permission_desc">未授予相册权限，仍可使用系统安全选择器挑选照片和视频并附文字发送。</string>
+    <string name="media_picker_partial_access_banner">仅允许访问所选的照片和视频</string>
+    <string name="media_picker_system_pick">安全挑选</string>
+    <string name="media_picker_system_pick_full">安全选择照片/视频（无需权限）</string>
+    <string name="settings_media_access">照片和视频访问权限</string>
+    <string name="settings_media_access_full">已允许访问全部 · 点击前往系统设置切换为“仅限所选”</string>
+    <string name="settings_media_access_none">无相册权限 · 仅通过系统安全选择器按次访问</string>
+    <string name="settings_media_access_partial">仅允许访问所选的照片和视频</string>
 </resources>

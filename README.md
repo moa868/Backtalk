@@ -1,3 +1,22 @@
+> [!NOTE]
+> **关于本仓库 / About this Fork**
+>
+> 本仓库是基于开源项目 [kys0ff/Backtalk](https://github.com/kys0ff/Backtalk)（MIT License）的个人定制修改版。需求定义与真机测试由仓库维护者完成，代码改动由 AI 辅助实现。
+>
+> This is a personal fork of [kys0ff/Backtalk](https://github.com/kys0ff/Backtalk) (MIT License) with custom privacy, media, and Threads improvements, designed by the maintainer and implemented with AI assistance.
+>
+> - **包名隔离**：使用独立包名 `off.kys.backtalk.personal`，可与官方版 Backtalk 同时安装互不冲突。
+> - **主要定制内容**：
+>   - **背后注意模式（防窥伪装）**：主聊天顶栏、Threads 顶栏及「设置 → 隐私与安全」一键开关；文字消息（含置顶与引用）默认伪装为符号/字母/Emoji，点击单条气泡查看原样、再点切回乱码，10 秒无操作自动恢复；图片与视频封面默认高斯模糊防窥，点一次变清晰、再点查看大图/播放视频，10 秒无操作自动恢复模糊。
+>   - **原生 Threads 视图与嵌套评论**：内置 Meta Threads 风格信息流（每条独立消息为推文，仅显式回复归入评论），支持多级嵌套回复与钻取查看，主时间线气泡新增评论数徽标直达，父消息删除后显示「原消息已删除」占位提示。
+>   - **语音录音交互修复**：修复原版麦克风单击/长按无法启动录音的问题，改为「点击开始录音、再点完成、录音中左滑取消」，并补齐录音异常保护。
+>   - **视频全链路支持 & 拍照配文**：相册同时支持选图与选视频、内置相机支持「拍照 / 录像」切换并在确认页提供同款配文输入框、内置原生全屏视频播放器与首帧封面缓存。
+>   - **相册精细隐私权限**：完整适配 Android 14+「仅允许访问所选的照片和视频」（带顶部「管理」按钮随时增减），并支持零相册权限下通过系统安全选择器选图/视频配文发送。
+>   - **界面细节打磨**：链接预览改为 Telegram 风格紧凑横排卡片；置顶条/置顶弹窗/回复条/Threads 统一渲染 Markdown；简体中文下格式工具栏恢复简洁 `B / I / U / S / M` 字母并修复 `zh-CN` 语言标签。
+> - **本地签名构建**：如需构建签名 Release 包，请在被 `.gitignore` 忽略的 `local.properties` 中配置 `release.storeFile` / `release.storePassword` / `release.keyAlias` / `release.keyPassword`（仓库内不包含任何密钥与密码）。
+
+---
+
 > [!TIP]
 > **Enjoying the app?** Give it a **Star** to show your support!
 >

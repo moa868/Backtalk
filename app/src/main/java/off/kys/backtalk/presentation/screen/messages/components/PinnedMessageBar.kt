@@ -33,8 +33,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.remember
 import off.kys.backtalk.R
 import off.kys.backtalk.presentation.model.MessageUiModel
+import off.kys.backtalk.util.PrivacyScrambler
 
 /**
  * An expressive, floating bar displaying the currently active pinned message
@@ -46,6 +48,7 @@ fun PinnedMessageBar(
     modifier: Modifier = Modifier,
     pinnedMessages: List<MessageUiModel>,
     activeIndex: Int,
+    privacyScrambleEnabled: Boolean = false,
     onClick: () -> Unit,
     onListClick: () -> Unit
 ) {
@@ -107,17 +110,33 @@ fun PinnedMessageBar(
                     },
                     label = "PinnedMessageTransition"
                 ) { pinned ->
-                    Text(
-                        text = pinned.visibleText.ifEmpty { 
+                    if (pinned.visibleText.isNotEmpty() && !privacyScrambleEnabled) {
+                        SmartText(
+                            text = pinned.visibleText,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            clickableLink = false
+                        )
+                    } else {
+                        val displayText = if (pinned.visibleText.isNotEmpty()) {
+                            remember(pinned.id, pinned.visibleText) {
+                                PrivacyScrambler.scramble(pinned.visibleText, pinned.id.value)
+                            }
+                        } else {
                             if (pinned.hasVoice) stringResource(R.string.chat_voice_message)
                             else if (pinned.hasImages) stringResource(R.string.chat_media_image)
                             else stringResource(R.string.chat_media_general)
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                        }
+                        Text(
+                            text = displayText,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
 

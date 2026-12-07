@@ -184,17 +184,26 @@ class InputBarViewModel(
         }
     }
 
+    private var recordingTimerJob: kotlinx.coroutines.Job? = null
+
     private fun startVoiceRecording() {
+        if (_uiState.value.isRecording) return
+        if (!audioRecorder.startRecording()) {
+            viewModelScope.launch {
+                _effect.emit(InputBarEffect.TriggerShake)
+            }
+            return
+        }
         if (preferences.hapticFeedbackEnabled) {
             viewModelScope.launch {
                 _effect.emit(InputBarEffect.PerformHapticFeedback(HapticFeedbackType.LongPress))
             }
         }
-        _uiState.update { it.copy(isRecording = true, secondsElapsed = 0) }
+        _uiState.update { it.copy(isRecording = true, secondsElapsed = 0, offsetX = 0f) }
         recordingStartTime = System.currentTimeMillis()
-        audioRecorder.startRecording()
-        
-        viewModelScope.launch {
+
+        recordingTimerJob?.cancel()
+        recordingTimerJob = viewModelScope.launch {
             while (_uiState.value.isRecording) {
                 delay(1000L.milliseconds)
                 _uiState.update { it.copy(secondsElapsed = it.secondsElapsed + 1) }
@@ -203,12 +212,23 @@ class InputBarViewModel(
     }
 
     private fun cancelVoiceRecording() {
-        _uiState.update { it.copy(isRecording = false) }
+        if (!_uiState.value.isRecording) return
+        recordingTimerJob?.cancel()
+        recordingTimerJob = null
+        _uiState.update { it.copy(isRecording = false, offsetX = 0f) }
         audioRecorder.cancelRecording()
+        if (preferences.hapticFeedbackEnabled) {
+            viewModelScope.launch {
+                _effect.emit(InputBarEffect.PerformHapticFeedback(HapticFeedbackType.LongPress))
+            }
+        }
     }
 
     private fun stopVoiceRecording() {
-        _uiState.update { it.copy(isRecording = false) }
+        if (!_uiState.value.isRecording) return
+        recordingTimerJob?.cancel()
+        recordingTimerJob = null
+        _uiState.update { it.copy(isRecording = false, offsetX = 0f) }
         val file = audioRecorder.stopRecording()
         if (file != null) {
             val duration = System.currentTimeMillis() - recordingStartTime

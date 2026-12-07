@@ -11,6 +11,7 @@ import off.kys.backtalk.common.AppTimeFormat
 import off.kys.backtalk.common.ImageCompressionLevel
 import off.kys.backtalk.common.RepeatFrequency
 import off.kys.backtalk.common.ThemeMode
+import off.kys.backtalk.common.ThreadGroupingMode
 import off.kys.backtalk.common.pref.base.PreferenceItem
 import off.kys.backtalk.common.pref.model.BooleanPreferenceItem
 import off.kys.backtalk.common.pref.model.EnumPreferenceItem
@@ -72,6 +73,19 @@ class BacktalkPreferences(private val context: Context) {
 
     /** If enabled, prevents the app's content from appearing in screenshots or the recent apps switcher. */
     var secureScreenEnabled by preference(BooleanPreferenceItem(prefs, KEY_SECURE_SCREEN, false))
+
+    /** If enabled, scrambles displayed message text into symbols, letters, and emojis until tapped. */
+    var privacyScrambleEnabled by preference(BooleanPreferenceItem(prefs, KEY_PRIVACY_SCRAMBLE, false))
+
+    /** Grouping strategy used by the built-in Threads screen. */
+    var threadGroupingMode by preference(
+        EnumPreferenceItem(
+            prefs,
+            KEY_THREAD_GROUPING_MODE,
+            ThreadGroupingMode.STRICT_REPLIES,
+            ThreadGroupingMode::class.java
+        )
+    )
 
     /** Whether the app should periodically poll for new versions in the background. */
     var autoUpdateEnabled by preference(BooleanPreferenceItem(prefs, KEY_AUTO_UPDATE, false))
@@ -239,6 +253,8 @@ class BacktalkPreferences(private val context: Context) {
         const val KEY_LOCK_ON_SCREEN_OFF = "lock_on_screen_off"
         const val KEY_LOCK_TIMEOUT_MILLIS = "lock_timeout_millis"
         const val KEY_SECURE_SCREEN = "secure_screen"
+        const val KEY_PRIVACY_SCRAMBLE = "privacy_scramble"
+        const val KEY_THREAD_GROUPING_MODE = "thread_grouping_mode"
         const val KEY_AUTO_UPDATE = "auto_update"
         const val KEY_AUTO_EXPORT_ENABLED = "auto_export_enabled"
         const val KEY_REMINDERS_ENABLED = "reminders_enabled"

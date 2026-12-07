@@ -27,10 +27,11 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.content.TransferableContent
 import androidx.compose.foundation.content.contentReceiver
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -465,7 +466,6 @@ fun StatelessInputBar(
                             onEvent(InputBarEvent.UpdateOffsetX(directedX))
                         },
                         onLongClick = { onEvent(InputBarEvent.RequestSchedule) },
-                        onShowTapHint = { onEvent(InputBarEvent.ShowTapHint) },
                         layoutDirection = layoutDirection
                     )
                 }
@@ -751,12 +751,18 @@ private fun ActionButtons(
     onStopAndSendRecording: () -> Unit,
     onDragUpdate: (Float) -> Unit,
     onLongClick: () -> Unit,
-    onShowTapHint: () -> Unit,
     layoutDirection: LayoutDirection
 ) {
     val sendInteractionSource = remember { MutableInteractionSource() }
     val micInteractionSource = remember { MutableInteractionSource() }
     var dragAccumulator by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(isRecording) {
+        if (!isRecording) {
+            dragAccumulator = 0f
+            onDragUpdate(0f)
+        }
+    }
 
     Box(
         modifier = Modifier.size(48.dp),
@@ -859,52 +865,67 @@ private fun ActionButtons(
                     }
                     .clip(CircleShape)
                     .background(recordButtonColor)
-                    .pointerInput(layoutDirection) {
-                        detectDragGestures(
-                            onDragStart = {
-                                dragAccumulator = 0f
-                                onStartRecording()
-                            },
-                            onDragEnd = {
-                                if (abs(dragAccumulator) < maxDragX) {
-                                    onStopAndSendRecording()
-                                } else {
-                                    onCancelRecording()
-                                }
-                                dragAccumulator = 0f
-                                onDragUpdate(0f)
-                            },
-                            onDragCancel = {
-                                onCancelRecording()
-                                dragAccumulator = 0f
-                                onDragUpdate(0f)
-                            },
-                            onDrag = { change, dragAmount ->
-                                change.consume()
+                    .then(
+                        if (isRecording) {
+                            Modifier.pointerInput(layoutDirection) {
+                                var cancelledInDrag = false
+                                detectHorizontalDragGestures(
+                                    onDragStart = {
+                                        dragAccumulator = 0f
+                                        cancelledInDrag = false
+                                    },
+                                    onDragEnd = {
+                                        if (!cancelledInDrag && abs(dragAccumulator) >= maxDragX) {
+                                            onCancelRecording()
+                                        }
+                                        dragAccumulator = 0f
+                                        onDragUpdate(0f)
+                                    },
+                                    onDragCancel = {
+                                        dragAccumulator = 0f
+                                        onDragUpdate(0f)
+                                    },
+                                    onHorizontalDrag = { change, dragAmount ->
+                                        change.consume()
+                                        if (cancelledInDrag) return@detectHorizontalDragGestures
 
-                                val delta = dragAmount.x
-                                dragAccumulator += delta
+                                        dragAccumulator += dragAmount
 
-                                val directedX =
-                                    if (layoutDirection == LayoutDirection.Rtl) -dragAccumulator else dragAccumulator
-                                onDragUpdate(directedX)
+                                        val directedX =
+                                            if (layoutDirection == LayoutDirection.Rtl) -dragAccumulator else dragAccumulator
+                                        onDragUpdate(directedX)
 
-                                if (abs(dragAccumulator) >= maxDragX) {
-                                    onCancelRecording()
-                                }
+                                        if (abs(dragAccumulator) >= maxDragX) {
+                                            cancelledInDrag = true
+                                            dragAccumulator = 0f
+                                            onDragUpdate(0f)
+                                            onCancelRecording()
+                                        }
+                                    }
+                                )
                             }
-                        )
-                    }
-                    .combinedClickable(
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .clickable(
                         interactionSource = micInteractionSource,
                         indication = null,
-                        onClick = onShowTapHint,
-                        onLongClick = onLongClick
+                        onClick = {
+                            if (isRecording) {
+                                onStopAndSendRecording()
+                            } else {
+                                onStartRecording()
+                            }
+                        }
                     ),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    painter = painterResource(R.drawable.round_keyboard_voice_24),
+                    painter = painterResource(
+                        if (isRecording) R.drawable.round_check_24
+                        else R.drawable.round_keyboard_voice_24
+                    ),
                     contentDescription = stringResource(R.string.chat_input_record_cd),
                     tint = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.size(22.dp)
